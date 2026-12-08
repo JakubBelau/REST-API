@@ -1,0 +1,47 @@
+services:
+  app:
+    build: .
+    ports:
+      - "127.0.0.1:8080:80"
+    environment:
+      APP_ENV: local
+      APP_URL: http://localhost:8080
+      DB_CONNECTION: mysql
+      DB_HOST: db
+      DB_PORT: "3306"
+      DB_DATABASE: reservations
+      DB_USERNAME: reservations
+      DB_PASSWORD: reservations_dev
+    depends_on:
+      db:
+        condition: service_healthy
+    command:
+      - sh
+      - -ec
+      - |
+        if [ ! -f .env ]; then
+          cp .env.example .env
+          php artisan key:generate --force
+        fi
+        php artisan migrate --seed --force
+        exec apache2-foreground
+
+  db:
+    image: mysql:8.4
+    environment:
+      MYSQL_DATABASE: reservations
+      MYSQL_USER: reservations
+      MYSQL_PASSWORD: reservations_dev
+      MYSQL_ROOT_PASSWORD: root_dev
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - mysql --protocol=TCP -h 127.0.0.1 -u "$$MYSQL_USER" -p"$$MYSQL_PASSWORD" "$$MYSQL_DATABASE" -e 'SELECT 1'
+      interval: 3s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  mysql_data:
