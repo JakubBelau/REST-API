@@ -3,19 +3,18 @@
 namespace App\Services;
 
 use App\Models\Room;
-use App\Support\MomentFormatter;
+use App\Support\RoomAvailability;
+use App\Support\TimeSlot;
 use App\Support\WorkingHours;
 use Carbon\CarbonImmutable;
 
 class AvailabilityService
 {
     /**
-     * Return the free time slots of a room within the 08:00-18:00 working
+     * Compute the free time slots of a room within the 08:00-18:00 working
      * window of the given office-local day.
-     *
-     * @return array<string, mixed>
      */
-    public function forDate(Room $room, string $date, ?string $requestedTimezone = null): array
+    public function forDate(Room $room, string $date, ?string $requestedTimezone = null): RoomAvailability
     {
         $officeTimezone = $room->office->timezone;
 
@@ -36,7 +35,7 @@ class AvailabilityService
             $reservationEnd = $this->clampUpper($reservation->ends_at, $windowEnd);
 
             if ($reservationStart->greaterThan($cursor)) {
-                $slots[] = $this->slot($cursor, $reservationStart, $officeTimezone, $requestedTimezone);
+                $slots[] = new TimeSlot($cursor, $reservationStart);
             }
 
             if ($reservationEnd->greaterThan($cursor)) {
@@ -45,23 +44,10 @@ class AvailabilityService
         }
 
         if ($cursor->lessThan($windowEnd)) {
-            $slots[] = $this->slot($cursor, $windowEnd, $officeTimezone, $requestedTimezone);
+            $slots[] = new TimeSlot($cursor, $windowEnd);
         }
 
-        return [
-            'room' => [
-                'id' => $room->id,
-                'name' => $room->name,
-                'office' => $room->office->name,
-            ],
-            'date' => $date,
-            'office_timezone' => $officeTimezone,
-            'working_hours' => [
-                'start' => WorkingHours::openLabel(),
-                'end' => WorkingHours::closeLabel(),
-            ],
-            'slots' => $slots,
-        ];
+        return new RoomAvailability($room, $date, $officeTimezone, $requestedTimezone, $slots);
     }
 
     private function clampLower(CarbonImmutable $value, CarbonImmutable $lowerBound): CarbonImmutable
@@ -72,16 +58,5 @@ class AvailabilityService
     private function clampUpper(CarbonImmutable $value, CarbonImmutable $upperBound): CarbonImmutable
     {
         return $value->greaterThan($upperBound) ? $upperBound : $value;
-    }
-
-    /**
-     * @return array{start: array<string, string>, end: array<string, string>}
-     */
-    private function slot(CarbonImmutable $start, CarbonImmutable $end, string $officeTimezone, ?string $requestedTimezone): array
-    {
-        return [
-            'start' => MomentFormatter::format($start, $officeTimezone, $requestedTimezone),
-            'end' => MomentFormatter::format($end, $officeTimezone, $requestedTimezone),
-        ];
     }
 }
