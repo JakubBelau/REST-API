@@ -1,0 +1,206 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\Reservation;
+use App\Models\Room;
+use Carbon\CarbonImmutable;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Carbon;
+use Tests\TestCase;
+
+class ReservationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    protected bool $seed = true;
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        // Freeze time so "future" and "24h before" rules are deterministic.
+        Carbon::setTestNow(Carbon::parse('2026-12-08T09:00:00Z'));
+    }
+
+    protected function tearDown(): void
+    {
+        Carbon::setTestNow();
+
+        parent::tearDown();
+    }
+
+    private function roomIn(string $officeCode): Room
+    {
+        return Room::whereHas('office', fn ($query) => $query->where('code', $officeCode))->firstOrFail();
+    }
+
+    public function test_it_creates_a_reservation(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $response = $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T09:00:00+01:00',
+            'ends_at' => '2026-12-15T10:00:00+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'Sprint planning',
+        ]);
+
+        $response->assertCreated()
+            ->assertJsonPath('starts_at.utc', '2026-12-15T08:00:00Z')
+            ->assertJsonPath('starts_at.local', '2026-12-15T09:00:00+01:00');
+
+        $this->assertDatabaseHas('reservations', [
+            'room_id' => $room->id,
+            'email' => 'alice@example.com',
+        ]);
+    }
+
+    public function test_it_rejects_overlapping_reservations(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T09:00:00+01:00',
+            'ends_at' => '2026-12-15T10:00:00+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'First',
+        ])->assertCreated();
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T09:30:00+01:00',
+            'ends_at' => '2026-12-15T10:30:00+01:00',
+            'email' => 'bob@example.com',
+            'title' => 'Clashing',
+        ])->assertStatus(409)->assertJsonPath('error', 'reservation_overlap');
+
+        $this->assertSame(1, Reservation::where('room_id', $room->id)->count());
+    }
+
+    public function test_it_allows_back_to_back_reservations(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T09:00:00+01:00',
+            'ends_at' => '2026-12-15T10:00:00+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'First',
+        ])->assertCreated();
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T10:00:00+01:00',
+            'ends_at' => '2026-12-15T11:00:00+01:00',
+            'email' => 'bob@example.com',
+            'title' => 'Second',
+        ])->assertCreated();
+    }
+
+    public function test_it_rejects_reservations_outside_office_hours(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T07:00:00+01:00',
+            'ends_at' => '2026-12-15T08:30:00+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'Too early',
+        ])->assertStatus(422)->assertJsonValidationErrors('starts_at');
+    }
+
+    public function test_office_hours_are_evaluated_in_the_office_timezone(): void
+    {
+        // 17:30Z == 17:30 in London (inside hours) but 18:30 in Gdansk (outside).
+        $this->postJson('/reservations', [
+            'room_id' => $this->roomIn('LON')->id,
+            'starts_at' => '2026-12-15T17:00:00+00:00',
+            'ends_at' => '2026-12-15T17:30:00+00:00',
+            'email' => 'alice@example.com',
+            'title' => 'London late afternoon',
+        ])->assertCreated();
+
+        $this->postJson('/reservations', [
+            'room_id' => $this->roomIn('GDN')->id,
+            'starts_at' => '2026-12-15T17:00:00+00:00',
+            'ends_at' => '2026-12-15T17:30:00+00:00',
+            'email' => 'alice@example.com',
+            'title' => 'Gdansk too late',
+        ])->assertStatus(422)->assertJsonValidationErrors('ends_at');
+    }
+
+    public function test_it_allows_multi_day_reservations(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T09:00:00+01:00',
+            'ends_at' => '2026-12-17T17:00:00+01:00',
+            'email' => 'trainer@example.com',
+            'title' => 'Three-day training',
+        ])->assertCreated();
+
+        $this->assertDatabaseHas('reservations', [
+            'room_id' => $room->id,
+            'title' => 'Three-day training',
+        ]);
+    }
+
+    public function test_it_rejects_invalid_input(): void
+    {
+        $this->postJson('/reservations', [
+            'room_id' => 999999,
+            'starts_at' => 'not-a-date',
+            'email' => 'not-an-email',
+        ])->assertStatus(422)
+            ->assertJsonValidationErrors(['room_id', 'starts_at', 'ends_at', 'email', 'title']);
+    }
+
+    public function test_it_cancels_a_reservation_more_than_24h_ahead(): void
+    {
+        $room = $this->roomIn('GDN');
+        $reservation = Reservation::create([
+            'room_id' => $room->id,
+            'starts_at' => CarbonImmutable::parse('2026-12-15T08:00:00Z'),
+            'ends_at' => CarbonImmutable::parse('2026-12-15T09:00:00Z'),
+            'email' => 'alice@example.com',
+            'title' => 'Cancellable',
+        ]);
+
+        $this->deleteJson("/reservations/{$reservation->id}")->assertNoContent();
+
+        $this->assertDatabaseMissing('reservations', ['id' => $reservation->id]);
+    }
+
+    public function test_it_rejects_cancellation_within_24h(): void
+    {
+        $room = $this->roomIn('GDN');
+        $reservation = Reservation::create([
+            'room_id' => $room->id,
+            'starts_at' => CarbonImmutable::parse('2026-12-15T08:00:00Z'),
+            'ends_at' => CarbonImmutable::parse('2026-12-15T09:00:00Z'),
+            'email' => 'alice@example.com',
+            'title' => 'Too late to cancel',
+        ]);
+
+        // 12 hours before the start -> inside the 24h window.
+        Carbon::setTestNow(Carbon::parse('2026-12-14T20:00:00Z'));
+
+        $this->deleteJson("/reservations/{$reservation->id}")
+            ->assertStatus(422)
+            ->assertJsonPath('error', 'cancellation_window_passed');
+
+        $this->assertDatabaseHas('reservations', ['id' => $reservation->id]);
+    }
+
+    public function test_it_returns_404_when_cancelling_unknown_reservation(): void
+    {
+        $this->deleteJson('/reservations/999999')->assertNotFound();
+    }
+}

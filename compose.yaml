@@ -43,5 +43,16 @@ services:
       timeout: 5s
       retries: 30
 
+  phpmyadmin:
+    image: phpmyadmin:5
+    profiles: [tools]
+    ports:
+      - "127.0.0.1:8081:80"
+    environment:
+      PMA_HOST: db
+    depends_on:
+      db:
+        condition: service_healthy
+
 volumes:
   mysql_data:
