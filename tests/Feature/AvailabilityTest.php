@@ -72,6 +72,12 @@ class AvailabilityTest extends TestCase
             ->assertOk()
             ->assertJsonCount(1, 'slots')
             ->assertJsonPath('slots.0.end.local', '2026-12-15T09:00:00+01:00');
+
+        $this->getJson("/rooms/{$room->id}/availability?date=2026-12-17")
+            ->assertOk()
+            ->assertJsonCount(1, 'slots')
+            ->assertJsonPath('slots.0.start.local', '2026-12-17T17:00:00+01:00')
+            ->assertJsonPath('slots.0.end.local', '2026-12-17T18:00:00+01:00');
     }
 
     public function test_it_includes_requested_timezone_when_provided(): void

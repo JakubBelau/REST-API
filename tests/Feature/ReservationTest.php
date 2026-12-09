@@ -101,6 +101,32 @@ class ReservationTest extends TestCase
         ])->assertCreated();
     }
 
+    public function test_it_rejects_an_end_time_seconds_past_closing(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T17:00:00+01:00',
+            'ends_at' => '2026-12-15T18:00:30+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'Past closing',
+        ])->assertStatus(422)->assertJsonValidationErrors('ends_at');
+    }
+
+    public function test_it_allows_a_reservation_ending_exactly_at_closing(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $this->postJson('/reservations', [
+            'room_id' => $room->id,
+            'starts_at' => '2026-12-15T17:00:00+01:00',
+            'ends_at' => '2026-12-15T18:00:00+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'Until close',
+        ])->assertCreated();
+    }
+
     public function test_it_rejects_reservations_outside_office_hours(): void
     {
         $room = $this->roomIn('GDN');
@@ -134,22 +160,21 @@ class ReservationTest extends TestCase
         ])->assertStatus(422)->assertJsonValidationErrors('ends_at');
     }
 
-    public function test_it_allows_multi_day_reservations(): void
+    public function test_it_creates_and_cancels_a_multi_day_booking_as_one_reservation(): void
     {
         $room = $this->roomIn('GDN');
 
-        $this->postJson('/reservations', [
+        $response = $this->postJson('/reservations', [
             'room_id' => $room->id,
             'starts_at' => '2026-12-15T09:00:00+01:00',
-            'ends_at' => '2026-12-17T17:00:00+01:00',
+            'ends_at' => '2026-12-17T16:00:00+01:00',
             'email' => 'trainer@example.com',
             'title' => 'Three-day training',
         ])->assertCreated();
 
-        $this->assertDatabaseHas('reservations', [
-            'room_id' => $room->id,
-            'title' => 'Three-day training',
-        ]);
+        $this->assertDatabaseCount('reservations', 1);
+        $this->deleteJson('/reservations/'.$response->json('id'))->assertNoContent();
+        $this->assertDatabaseCount('reservations', 0);
     }
 
     public function test_it_rejects_invalid_input(): void
