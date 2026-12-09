@@ -2,11 +2,14 @@
 
 namespace App\Support;
 
+use Carbon\CarbonImmutable;
+
 /**
  * Office working hours during which rooms can be reserved.
  *
- * The window is expressed in the *office* local time (08:00-18:00) and is the
- * same for every office; only the timezone in which it is evaluated differs.
+ * The window is expressed in the *office* local time (08:00:00-18:00:00
+ * inclusive) and is the same for every office; only the timezone in which it
+ * is evaluated differs. Seconds count: 18:00:00 is inside, 18:00:01 is not.
  */
 final class WorkingHours
 {
@@ -14,14 +17,17 @@ final class WorkingHours
 
     public const int CLOSE_HOUR = 18;
 
-    public static function openMinutes(): int
+    /**
+     * Whether the moment falls inside the office-local working window,
+     * including both endpoints down to the second.
+     */
+    public static function contains(CarbonImmutable $moment, string $timezone): bool
     {
-        return self::OPEN_HOUR * 60;
-    }
+        $local = $moment->setTimezone($timezone);
+        $open = $local->setTime(self::OPEN_HOUR, 0, 0);
+        $close = $local->setTime(self::CLOSE_HOUR, 0, 0);
 
-    public static function closeMinutes(): int
-    {
-        return self::CLOSE_HOUR * 60;
+        return $local->greaterThanOrEqualTo($open) && $local->lessThanOrEqualTo($close);
     }
 
     public static function openLabel(): string

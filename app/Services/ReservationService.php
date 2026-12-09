@@ -26,11 +26,11 @@ class ReservationService
             // pessimistic lock on the room row before checking for overlaps.
             DB::table('rooms')->where('id', $data['room_id'])->lockForUpdate()->first();
 
+            // First consistent read in this transaction, after acquiring the room lock.
             $overlaps = Reservation::query()
                 ->where('room_id', $data['room_id'])
                 ->where('starts_at', '<', $end->format('Y-m-d H:i:s'))
                 ->where('ends_at', '>', $start->format('Y-m-d H:i:s'))
-                ->lockForUpdate()
                 ->exists();
 
             if ($overlaps) {

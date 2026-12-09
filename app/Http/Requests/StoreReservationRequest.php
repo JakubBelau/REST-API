@@ -31,8 +31,7 @@ class StoreReservationRequest extends FormRequest
 
     /**
      * Business rules that depend on the room's office timezone: the reservation
-     * must start in the future and both ends must fall inside the 08:00-18:00
-     * working window of the office the room belongs to.
+     * must start in the future and both boundaries must fall within office hours.
      */
     public function after(): array
     {
@@ -56,14 +55,14 @@ class StoreReservationRequest extends FormRequest
                     $validator->errors()->add('starts_at', 'The reservation must start in the future.');
                 }
 
-                if (! $this->withinWorkingHours($start, $timezone)) {
+                if (! WorkingHours::contains($start, $timezone)) {
                     $validator->errors()->add(
                         'starts_at',
                         sprintf('The reservation must start within office hours (%s-%s, %s).', WorkingHours::openLabel(), WorkingHours::closeLabel(), $timezone)
                     );
                 }
 
-                if (! $this->withinWorkingHours($end, $timezone)) {
+                if (! WorkingHours::contains($end, $timezone)) {
                     $validator->errors()->add(
                         'ends_at',
                         sprintf('The reservation must end within office hours (%s-%s, %s).', WorkingHours::openLabel(), WorkingHours::closeLabel(), $timezone)
@@ -71,13 +70,5 @@ class StoreReservationRequest extends FormRequest
                 }
             },
         ];
-    }
-
-    private function withinWorkingHours(CarbonImmutable $moment, string $timezone): bool
-    {
-        $local = $moment->setTimezone($timezone);
-        $minutes = ($local->hour * 60) + $local->minute;
-
-        return $minutes >= WorkingHours::openMinutes() && $minutes <= WorkingHours::closeMinutes();
     }
 }
