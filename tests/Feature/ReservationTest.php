@@ -220,6 +220,26 @@ class ReservationTest extends TestCase
         ]))->assertCreated();
     }
 
+    public function test_it_rejects_timestamps_outside_the_database_range_in_utc(): void
+    {
+        $booking = [
+            'room_id' => $this->roomIn('LON')->id,
+            'starts_at' => '9999-12-31T23:00:00-10:00',
+            'ends_at' => '9999-12-31T23:45:00-10:00',
+            'email' => 'alice@example.com',
+            'title' => 'Outside database range',
+        ];
+
+        $this->postJson('/reservations', $booking)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['starts_at', 'ends_at']);
+
+        $this->postJson('/reservations', array_replace($booking, [
+            'starts_at' => '9999-12-31T15:00:00Z',
+            'ends_at' => '9999-12-31T16:00:00Z',
+        ]))->assertCreated();
+    }
+
     public function test_it_rejects_invalid_input(): void
     {
         $this->postJson('/reservations', [

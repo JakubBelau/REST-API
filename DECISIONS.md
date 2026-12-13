@@ -21,7 +21,9 @@ się rezerwacji, reguła odwołań), a nie w infrastrukturę.
 - **Brak offsetu oznacza UTC.** Nie zgadujemy strefy użytkownika. Czas bez offsetu
   (np. `2026-12-15T09:00:00`) jest interpretowany jako UTC.
 - **Przechowywanie i logika:** wszystko w **UTC** (`config/app.php` → `timezone = UTC`).
-  Na UTC liczone jest nakładanie rezerwacji i reguła 24 h.
+  Na UTC liczone jest nakładanie rezerwacji i reguła 24 h. Po przeliczeniu na UTC
+  daty muszą mieścić się w latach 1000–9999, obsługiwanych przez MySQL. Docker
+  uruchamia aplikację z wyłączonym trybem debugowania.
 - **Prezentacja:** odpowiedzi zawierają każdy moment jako `utc` **oraz** `local`
   (czas biura, w którym fizycznie stoi sala). Endpoint dostępności przyjmuje dodatkowo
   opcjonalny parametr `tz`, który dokłada reprezentację `requested` w dowolnej strefie -

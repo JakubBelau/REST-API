@@ -53,6 +53,17 @@ class StoreReservationRequest extends FormRequest
                 $start = CarbonImmutable::parse($this->string('starts_at')->toString());
                 $end = CarbonImmutable::parse($this->string('ends_at')->toString());
 
+                foreach (['starts_at' => $start, 'ends_at' => $end] as $field => $time) {
+                    $utcYear = $time->utc()->year;
+                    if ($utcYear < 1000 || $utcYear > 9999) {
+                        $validator->errors()->add($field, 'The timestamp must be within years 1000–9999 in UTC.');
+                    }
+                }
+
+                if ($validator->errors()->isNotEmpty()) {
+                    return;
+                }
+
                 if ($start->lessThanOrEqualTo(CarbonImmutable::now())) {
                     $validator->errors()->add('starts_at', 'The reservation must start in the future.');
                 }
