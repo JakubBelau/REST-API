@@ -30,6 +30,15 @@ final class WorkingHours
         return $local->greaterThanOrEqualTo($open) && $local->lessThanOrEqualTo($close);
     }
 
+    public static function isClosedOvernight(CarbonImmutable $start, CarbonImmutable $end, string $timezone): bool
+    {
+        $localStart = $start->setTimezone($timezone);
+        $close = $localStart->setTime(self::CLOSE_HOUR, 0, 0);
+        $nextOpen = $close->addDay()->setTime(self::OPEN_HOUR, 0, 0);
+
+        return $localStart->equalTo($close) && $end->equalTo($nextOpen);
+    }
+
     public static function openLabel(): string
     {
         return sprintf('%02d:00', self::OPEN_HOUR);

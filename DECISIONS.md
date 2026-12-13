@@ -12,7 +12,9 @@ się rezerwacji, reguła odwołań), a nie w infrastrukturę.
 
 ## Model czasu (kluczowa decyzja)
 
-- **Wejście:** czas podawany jest w formacie **ISO‑8601**. Offset jest opcjonalny
+- **Wejście:** czas podawany jest w formacie **ISO‑8601 z dokładnością do pełnej sekundy**
+  (`YYYY-MM-DDTHH:MM:SS`). Można dopisać `Z` lub offset `±HH:MM`. Ułamki sekund
+  i inne formaty są odrzucane kodem `422`. Przykład z offsetem
   (np. `2026-12-15T09:00:00+01:00`). Gdy jest podany, moment jest jednoznaczny i nie
   ma problemu z czasem letnim ani z pytaniem „czyja to godzina" — osoba z Gdańska
   może zarezerwować salę w Londynie we własnym czasie.
@@ -39,7 +41,8 @@ się rezerwacji, reguła odwołań), a nie w infrastrukturę.
   Zapisujemy jeden przedział od początku do końca. Przy obliczaniu dostępności
   sala jest zajęta pierwszego dnia od początku rezerwacji do zamknięcia,
   w dniach pośrednich przez całe godziny pracy, a ostatniego dnia od otwarcia
-  do końca rezerwacji.
+  do końca rezerwacji. Przedział od zamknięcia do otwarcia następnego dnia jest
+  odrzucany, ponieważ nie obejmuje czasu pracy biura.
 - Kolizja w dowolnym dniu powoduje odrzucenie całego zgłoszenia. Odwołanie
   obejmuje całą rezerwację, a termin 24 godzin liczymy od jej rozpoczęcia.
 - **Przedziały są półotwarte `[start, end)`** - rezerwacje „na styk" (koniec jednej =

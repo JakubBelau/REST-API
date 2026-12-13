@@ -10,6 +10,8 @@ use Illuminate\Foundation\Http\FormRequest;
 
 class StoreReservationRequest extends FormRequest
 {
+    private const TIMESTAMP_PATTERN = '/\A[0-9]{4}-[0-9]{2}-[0-9]{2}T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:Z|[+-](?:[01][0-9]|2[0-3]):[0-5][0-9])?\z/';
+
     public function authorize(): bool
     {
         return true;
@@ -22,8 +24,8 @@ class StoreReservationRequest extends FormRequest
     {
         return [
             'room_id' => ['required', 'integer', 'exists:rooms,id'],
-            'starts_at' => ['required', 'date'],
-            'ends_at' => ['required', 'date', 'after:starts_at'],
+            'starts_at' => ['bail', 'required', 'string', 'regex:'.self::TIMESTAMP_PATTERN, 'date'],
+            'ends_at' => ['bail', 'required', 'string', 'regex:'.self::TIMESTAMP_PATTERN, 'date', 'after:starts_at'],
             'email' => ['required', 'email:rfc', 'max:254'],
             'title' => ['required', 'string', 'max:255'],
         ];
@@ -67,6 +69,10 @@ class StoreReservationRequest extends FormRequest
                         'ends_at',
                         sprintf('The reservation must end within office hours (%s-%s, %s).', WorkingHours::openLabel(), WorkingHours::closeLabel(), $timezone)
                     );
+                }
+
+                if (WorkingHours::isClosedOvernight($start, $end, $timezone)) {
+                    $validator->errors()->add('ends_at', 'The reservation must include some time within office hours.');
                 }
             },
         ];

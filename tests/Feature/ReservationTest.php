@@ -177,6 +177,49 @@ class ReservationTest extends TestCase
         $this->assertDatabaseCount('reservations', 0);
     }
 
+    public function test_it_rejects_fractional_and_non_iso_timestamps(): void
+    {
+        $booking = [
+            'room_id' => $this->roomIn('GDN')->id,
+            'starts_at' => '2026-12-15T12:31:22+01:00',
+            'ends_at' => '2026-12-15T12:32:23+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'Invalid timestamp',
+        ];
+
+        $this->postJson('/reservations', array_replace($booking, [
+            'starts_at' => '2026-12-15T12:31:22.800+01:00',
+            'ends_at' => '2026-12-15T12:31:23.200+01:00',
+        ]))->assertUnprocessable()->assertJsonValidationErrors(['starts_at', 'ends_at']);
+
+        $this->postJson('/reservations', array_replace($booking, [
+            'starts_at' => '15 December 2026 12:31:22 +0100',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('starts_at');
+
+        $this->assertDatabaseCount('reservations', 0);
+    }
+
+    public function test_it_rejects_a_booking_entirely_outside_working_hours_across_midnight(): void
+    {
+        $booking = [
+            'room_id' => $this->roomIn('GDN')->id,
+            'starts_at' => '2026-12-15T17:00:00Z',
+            'ends_at' => '2026-12-16T07:00:00',
+            'email' => 'alice@example.com',
+            'title' => 'Overnight booking',
+        ];
+
+        $this->postJson('/reservations', $booking)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('ends_at');
+
+        $this->assertDatabaseCount('reservations', 0);
+
+        $this->postJson('/reservations', array_replace($booking, [
+            'ends_at' => '2026-12-17T07:00:00',
+        ]))->assertCreated();
+    }
+
     public function test_it_rejects_invalid_input(): void
     {
         $this->postJson('/reservations', [
