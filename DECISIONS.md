@@ -23,7 +23,8 @@ się rezerwacji, reguła odwołań), a nie w infrastrukturę.
 - **Przechowywanie i logika:** wszystko w **UTC** (`config/app.php` → `timezone = UTC`).
   Na UTC liczone jest nakładanie rezerwacji i reguła 24 h. Po przeliczeniu na UTC
   daty muszą mieścić się w latach 1000–9999, obsługiwanych przez MySQL. Docker
-  uruchamia aplikację z wyłączonym trybem debugowania.
+  uruchamia aplikację z wyłączonym trybem debugowania, a błędy są widoczne
+  w logach kontenera.
 - **Prezentacja:** odpowiedzi zawierają każdy moment jako `utc` **oraz** `local`
   (czas biura, w którym fizycznie stoi sala). Endpoint dostępności przyjmuje dodatkowo
   opcjonalny parametr `tz`, który dokłada reprezentację `requested` w dowolnej strefie -
@@ -62,7 +63,9 @@ się rezerwacji, reguła odwołań), a nie w infrastrukturę.
   dwa równoległe żądania o tę samą salę są serializowane i nie powstaną nakładające się
   rezerwacje (InnoDB/MySQL). Warunek kolizji: `existing.start < new.end AND existing.end > new.start`.
 - Błędne dane wejściowe → `422` z listą błędów; konflikt rezerwacji → `409`;
-  nieistniejący zasób → `404`; próba odwołania później niż 24 h przed startem → `422`.
+  nieistniejąca sala w URL lub nieistniejąca rezerwacja → `404`; próba odwołania
+  później niż 24 h przed startem → `422`. Ścieżki z niepoprawnym identyfikatorem
+  również zwracają `404`, a niepoprawne `room_id` w danych POST daje `422`.
   Wszystkie odpowiedzi błędów są w JSON.
 
 ## Prezentacja odpowiedzi (API Resources)
@@ -149,8 +152,7 @@ nadpisują zmienne połączenia z MySQL przekazane przez Docker Compose.
 
 #### Test współbieżności (opcjonalny, na MySQL)
 
-`tests/Feature/ConcurrentBookingTest.php` to **prawdziwy** test współbieżności: przez
-`curl_multi` wysyła 12 równoległych `POST /reservations` o dokładnie ten sam slot i
+`tests/Feature/ConcurrentBookingTest.php` korzysta z puli żądań klienta HTTP Laravela i wysyła 12 równoległych `POST /reservations` o dokładnie ten sam slot i
 sprawdza, że **dokładnie jedno** żądanie kończy się `201`, a każde pozostałe dostaje
 `409`. Drugi scenariusz rezerwuje sześć różnych sal na ten sam termin i oczekuje sześciu odpowiedzi `201`. Test jest w grupie `concurrency` i jest **pomijany**, dopóki nie wskaże się
 działającej, opartej o MySQL instancji przez `CONCURRENCY_BASE_URL`.
@@ -171,7 +173,8 @@ docker compose exec -e CONCURRENCY_BASE_URL=http://127.0.0.1 -T app \
 
 ### Przykładowe żądania i odpowiedzi
 
-**Rezerwacja** (`POST /reservations` → `201 Created`):
+**Rezerwacja** (`POST /reservations` → `201 Created`). Przed uruchomieniem
+przykładu podstaw przyszły, wolny termin w strefie biura:
 
 ```bash
 curl -X POST http://localhost:8080/reservations \
@@ -222,5 +225,7 @@ curl "http://localhost:8080/rooms/1/availability?date=2026-12-15&tz=America/New_
 **Odwołanie** (`DELETE /reservations/{id}` → `204 No Content`):
 
 ```bash
-curl -X DELETE http://localhost:8080/reservations/1
+# Podstaw id zwrócone przez POST. Rezerwacja musi zaczynać się za co najmniej 24 godziny.
+RESERVATION_ID=123
+curl -X DELETE "http://localhost:8080/reservations/$RESERVATION_ID"
 ```

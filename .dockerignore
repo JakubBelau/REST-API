@@ -2,3 +2,6 @@
 .git
 vendor
 node_modules
+.phpunit.result.cache
+storage/logs/*
+!storage/logs/.gitignore

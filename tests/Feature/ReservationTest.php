@@ -287,6 +287,43 @@ class ReservationTest extends TestCase
         $this->assertDatabaseHas('reservations', ['id' => $reservation->id]);
     }
 
+    public function test_it_rejects_a_boolean_room_id_and_preserves_numeric_string_ids(): void
+    {
+        $booking = [
+            'room_id' => true,
+            'starts_at' => '2026-12-15T09:00:00+01:00',
+            'ends_at' => '2026-12-15T10:00:00+01:00',
+            'email' => 'alice@example.com',
+            'title' => 'Room ID validation',
+        ];
+
+        $this->postJson('/reservations', $booking)
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('room_id');
+
+        $booking['room_id'] = (string) $this->roomIn('GDN')->id;
+        $this->postJson('/reservations', $booking)->assertCreated();
+    }
+
+    public function test_a_malformed_id_cannot_delete_a_reservation_at_the_cancellation_cutoff(): void
+    {
+        $reservation = Reservation::create([
+            'room_id' => $this->roomIn('GDN')->id,
+            'starts_at' => CarbonImmutable::parse('2026-12-09T09:00:00Z'),
+            'ends_at' => CarbonImmutable::parse('2026-12-09T10:00:00Z'),
+            'email' => 'alice@example.com',
+            'title' => 'Exactly 24 hours ahead',
+        ]);
+
+        foreach (["{$reservation->id}abc", "{$reservation->id}.0", "{$reservation->id}e0"] as $invalidId) {
+            $this->deleteJson("/reservations/{$invalidId}")->assertNotFound();
+        }
+        $this->assertModelExists($reservation);
+
+        $this->deleteJson("/reservations/{$reservation->id}")->assertNoContent();
+        $this->assertModelMissing($reservation);
+    }
+
     public function test_it_returns_404_when_cancelling_unknown_reservation(): void
     {
         $this->deleteJson('/reservations/999999')->assertNotFound();

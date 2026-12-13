@@ -17,7 +17,7 @@ class AvailabilityRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'date' => ['required', 'date_format:Y-m-d'],
+            'date' => ['bail', 'required', 'date_format:Y-m-d', 'after_or_equal:1000-01-01'],
             'tz' => ['nullable', 'timezone'],
         ];
     }

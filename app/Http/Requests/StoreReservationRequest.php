@@ -17,13 +17,24 @@ class StoreReservationRequest extends FormRequest
         return true;
     }
 
+    protected function prepareForValidation(): void
+    {
+        $roomId = $this->input('room_id');
+        if (is_string($roomId) && preg_match('/\A[1-9][0-9]*\z/', $roomId)) {
+            $id = filter_var($roomId, FILTER_VALIDATE_INT);
+            if ($id !== false) {
+                $this->merge(['room_id' => $id]);
+            }
+        }
+    }
+
     /**
      * @return array<string, array<int, string>>
      */
     public function rules(): array
     {
         return [
-            'room_id' => ['required', 'integer', 'exists:rooms,id'],
+            'room_id' => ['bail', 'required', 'integer:strict', 'min:1', 'exists:rooms,id'],
             'starts_at' => ['bail', 'required', 'string', 'regex:'.self::TIMESTAMP_PATTERN, 'date'],
             'ends_at' => ['bail', 'required', 'string', 'regex:'.self::TIMESTAMP_PATTERN, 'date', 'after:starts_at'],
             'email' => ['required', 'email:rfc', 'max:254'],

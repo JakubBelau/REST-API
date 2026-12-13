@@ -1,5 +1,7 @@
 <?php
 
+use App\Exceptions\CancellationTooLateException;
+use App\Exceptions\ReservationOverlapException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
@@ -17,6 +19,11 @@ return Application::configure(basePath: dirname(__DIR__))
         //
     })
     ->withExceptions(function (Exceptions $exceptions): void {
+        $exceptions->dontReport([
+            CancellationTooLateException::class,
+            ReservationOverlapException::class,
+        ]);
+
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('reservations', 'reservations/*', 'rooms/*')
                 || $request->is('api/*')

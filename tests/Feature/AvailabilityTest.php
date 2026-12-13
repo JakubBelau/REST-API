@@ -110,6 +110,35 @@ class AvailabilityTest extends TestCase
             ->assertJsonValidationErrors('tz');
     }
 
+    public function test_it_rejects_malformed_room_ids(): void
+    {
+        $id = $this->roomIn('GDN')->id;
+
+        foreach (["{$id}abc", "{$id}.0", "{$id}e0", '9223372036854775808'] as $invalidId) {
+            $this->getJson("/rooms/{$invalidId}/availability?date=2026-12-15")->assertNotFound();
+        }
+    }
+
+    public function test_it_rejects_dates_below_the_database_range(): void
+    {
+        $room = $this->roomIn('GDN');
+
+        $this->getJson("/rooms/{$room->id}/availability?date=0999-12-31")
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors('date');
+    }
+
+    public function test_availability_uses_the_office_offset_on_the_day_of_the_dst_change(): void
+    {
+        $room = $this->roomIn('LON');
+
+        $this->getJson("/rooms/{$room->id}/availability?date=2027-03-28")
+            ->assertOk()
+            ->assertJsonPath('slots.0.start.local', '2027-03-28T08:00:00+01:00')
+            ->assertJsonPath('slots.0.start.utc', '2027-03-28T07:00:00Z')
+            ->assertJsonPath('slots.0.end.utc', '2027-03-28T17:00:00Z');
+    }
+
     public function test_it_returns_404_for_unknown_room(): void
     {
         $this->getJson('/rooms/999999/availability?date=2026-12-15')
